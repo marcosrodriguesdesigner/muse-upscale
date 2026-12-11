@@ -38,6 +38,12 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--svr-nr-passes", type=int, default=0,
                    help="No modo rtxsvr, aplica DLSS5 neural (NR) depois do "
                         "SVR com N passos (0 = desligado).")
+    p.add_argument("--ratio", choices=list(engine.ASPECTS), default="9:16",
+                   help="Proporção de saída nos modos Real-ESRGAN/Lanczos "
+                        "(padrão: 9:16).")
+    p.add_argument("--crop", action="store_true",
+                   help="Corta o vídeo para a proporção (padrão: sem crop, "
+                        "preserva o quadro com barras pretas).")
     p.add_argument("--output",
                    help="Pasta de saída. Padrão: <pasta do vídeo>/MUSE_UPSCALE_4K")
     p.add_argument("--tile", type=int, default=engine.DEFAULT_TILE,
@@ -113,6 +119,8 @@ def main(argv: list[str] | None = None) -> int:
             log_file.flush()
 
     log_both("=== MUSE UPSCALE 1.0.0 ===")
+    log_both(f"Proporção: {args.ratio} | "
+             f"{'crop central' if args.crop else 'sem crop (preserva o quadro)'}")
     log_both(f"Provedores ONNX disponíveis: {engine.detect_providers() or 'nenhum'}")
     if dlss5_cfg:
         log_both(f"Refino DLSS5 2x (DIR): {dlss5_cfg['script']} | "
@@ -134,7 +142,8 @@ def main(argv: list[str] | None = None) -> int:
             r = engine.test_frame(videos[0], mode=args.mode, tile=args.tile,
                                   overlap=args.overlap, threads=args.threads,
                                   models_dir=args.model_dir, log=log_both,
-                                  batch=args.batch, sr_height=args.sr_height)
+                                  batch=args.batch, sr_height=args.sr_height,
+                                  ratio=args.ratio, crop=args.crop)
             log_both(f"1 frame: {r['seconds']:.1f}s "
                      f"-> estimativa p/ clipe de 10s (240 frames): "
                      f"~{r['est_full_10s_min']:.0f} min")
@@ -155,7 +164,8 @@ def main(argv: list[str] | None = None) -> int:
                 models_dir=args.model_dir, keep_frames=args.keep_frames,
                 cancel=cancel, log=log_both, dlss5=dlss5_cfg,
                 batch=args.batch, sr_height=args.sr_height,
-                svr_nr_passes=args.svr_nr_passes)
+                svr_nr_passes=args.svr_nr_passes,
+                ratio=args.ratio, crop=args.crop)
             ok += 1
         except engine.Cancelled:
             log_both("Cancelado.")

@@ -39,6 +39,8 @@ class App(tk.Tk):
         self.var_devices = tk.StringVar(value="Clique em 'Detectar dispositivos'.")
         self.var_tile = tk.IntVar(value=engine.DEFAULT_TILE)
         self.var_batch = tk.IntVar(value=engine.DEFAULT_BATCH)
+        self.var_ratio = tk.StringVar(value="9:16")
+        self.var_crop = tk.BooleanVar(value=False)
         self.var_overlap = tk.IntVar(value=32)
         self.var_threads = tk.IntVar(value=os.cpu_count() or 4)
         self.var_keep = tk.BooleanVar(value=False)
@@ -134,6 +136,18 @@ class App(tk.Tk):
                             "Tile/lote menores usam menos VRAM. "
                             "Use 'Testar 1 frame' antes de um vídeo longo.",
                   foreground="gray").pack(anchor="w", **pad)
+        row_ratio = ttk.Frame(box)
+        row_ratio.pack(fill=tk.X, **pad)
+        ttk.Label(row_ratio, text="Proporção de saída:").pack(side=tk.LEFT)
+        ttk.Combobox(row_ratio, textvariable=self.var_ratio, state="readonly",
+                     width=8, values=list(engine.ASPECTS)).pack(side=tk.LEFT,
+                                                              padx=6)
+        ttk.Checkbutton(row_ratio, text="Cortar para caber (crop)",
+                        variable=self.var_crop).pack(side=tk.LEFT, padx=(12, 4))
+        ttk.Label(row_ratio, text="sem crop = preserva o vídeo original "
+                                  "com barras pretas",
+                  foreground="gray").pack(side=tk.LEFT)
+
         row_sr = ttk.Frame(box)
         row_sr.pack(fill=tk.X, **pad)
         ttk.Label(row_sr, text="Altura RTX SVR:").pack(side=tk.LEFT)
@@ -394,6 +408,7 @@ class App(tk.Tk):
         tile, overlap = self.var_tile.get(), self.var_overlap.get()
         batch = self.var_batch.get()
         sr_height = self.var_sr_height.get()
+        ratio, crop = self.var_ratio.get(), self.var_crop.get()
         svr_nr_passes = (self.var_svr_nr_passes.get()
                          if self.var_svr_nr.get() else 0)
         threads = self.var_threads.get()
@@ -425,7 +440,8 @@ class App(tk.Tk):
                     threads=threads, keep_frames=keep,
                     cancel=self.cancel_event, progress_cb=progress, log=log,
                     dlss5=self._dlss5_cfg, batch=batch,
-                    sr_height=sr_height, svr_nr_passes=svr_nr_passes)
+                    sr_height=sr_height, svr_nr_passes=svr_nr_passes,
+                    ratio=ratio, crop=crop)
                 self._set_status(idx, "concluído")
                 ok += 1
             except engine.Cancelled:
@@ -516,6 +532,8 @@ class App(tk.Tk):
                                       threads=self.var_threads.get(),
                                       batch=self.var_batch.get(),
                                       sr_height=self.var_sr_height.get(),
+                                      ratio=self.var_ratio.get(),
+                                      crop=self.var_crop.get(),
                                       save_to=out_png,
                                       log=lambda m: self._emit("log", {"msg": m}))
                 self._emit("log", {"msg": f"1 frame: {r['seconds']:.1f}s — "

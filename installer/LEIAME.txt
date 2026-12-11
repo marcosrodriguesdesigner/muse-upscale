@@ -1,6 +1,9 @@
 ﻿MUSE UPSCALE 1.0.0
 ====================
 
+Download direto do instalador (Windows):
+https://github.com/marcosrodriguesdesigner/muse-upscale/releases/download/v1.0.0/MUSE_UPSCALE_Setup_1.0.0.exe
+
 Upscale de video para 4K 9:16 (2160x3840) com Real-ESRGAN, em portugues.
 
 Este instalador e AUTOSSUFICIENTE: nao precisa de Python, nem de ffmpeg
@@ -23,11 +26,14 @@ COMO USAR
    - dlss5svr  -> DLSS5 neural ANTES do SVR
    Os modos rtxsvr/dlss5svr exigem o DLSS 5 Video Player instalado.
    Tutorial completo: COMO_OBTER_DLSS5.md (instalado junto deste arquivo).
-5. Otimizacoes GPU ativas: tile 512 + lote 4 + pipe rawvideo + NVENC.
+5. Proporcao de saida: 9:16 (2160x3840), 1:1 (2160x2160) ou
+   16:9 (3840x2160). Padrao SEM crop: preserva o video original com barras
+   pretas. Marque "Cortar para caber (crop)" para o corte central antigo.
+6. Otimizacoes GPU ativas: tile 512 + lote 4 + pipe rawvideo + NVENC.
    Em "Altura RTX SVR" escolha 1080/1440/2160 (padrao 2160): saida 9:16
    ate 2160p, diferente dos 4K dos outros modos.
-6. Use "Testar 1 frame" para medir a velocidade antes de processar tudo.
-7. Clique em "Iniciar upscale".
+7. Use "Testar 1 frame" para medir a velocidade antes de processar tudo.
+8. Clique em "Iniciar upscale".
 
 Saida: <nome original>_4K.mp4
 

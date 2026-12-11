@@ -1,7 +1,10 @@
 # MUSE UPSCALE
 
+**Download direto do instalador (Windows):**  
+https://github.com/marcosrodriguesdesigner/muse-upscale/releases/download/v1.0.0/MUSE_UPSCALE_Setup_1.0.0.exe
+
 **Repositório:** https://github.com/marcosrodriguesdesigner/muse-upscale  
-**Release (instalador):** https://github.com/marcosrodriguesdesigner/muse-upscale/releases/tag/v1.0.0
+**Release (notas):** https://github.com/marcosrodriguesdesigner/muse-upscale/releases/tag/v1.0.0
 
 Upscale de vídeo para **4K 9:16 (2160x3840)** com Real-ESRGAN — com interface
 gráfica em português, fila em lote, modo CPU e modo GPU. A saída é **sempre
@@ -10,9 +13,9 @@ em 4K**.
 Feito para os vídeos da série drift blackout (originais 1:1 de 960x960 ou
 9:16 de 720x1280, 10 segundos, 24 fps), mas funciona com qualquer vídeo.
 
-> Exceção: o modo `rtxsvr` usa o RTX SVR/VSR da NVIDIA e limita a saída a
-> **2160p de altura** (ex.: 1214x2160 em 9:16). Os demais modos continuam
-> gerando 2160x3840 (4K vertical).
+> Exceções: o modo `rtxsvr` usa o RTX SVR/VSR da NVIDIA e limita a saída a
+> **2160p de altura** (ex.: 1214x2160 em 9:16). Com `--ratio`, a saída pode ser
+> 9:16 (2160x3840), 1:1 (2160x2160) ou 16:9 (3840x2160).
 
 ## O que ele faz
 
@@ -98,10 +101,14 @@ instala o PyInstaller e roda `pyinstaller --noconfirm muse_upscale.spec`
    - **dlss5svr** — DLSS5 neural **antes** do RTX SVR.
    O painel "Detectar dispositivos" mostra os provedores ONNX
    encontrados (CUDA, DML, CPU) e qual será usado.
-5. Padrão GPU: **tile 512 + lote 4** (mais rápido). Ajuste
+5. **Proporção de saída:** 9:16 (2160x3840), 1:1 (2160x2160) ou
+   16:9 (3840x2160). Por padrão **sem crop** — o vídeo original é preservado
+   com barras pretas. Marque **Cortar para caber (crop)** se quiser o corte
+   central (comportamento antigo).
+6. Padrão GPU: **tile 512 + lote 4** (mais rápido). Ajuste
    tile/lote/sobreposição/threads se quiser (menores economizam VRAM).
-6. **Testar 1 frame** para medir a velocidade, depois **Iniciar upscale**.
-7. Acompanhe a barra por vídeo e geral, o ETA e o log. **Cancelar** para
+7. **Testar 1 frame** para medir a velocidade, depois **Iniciar upscale**.
+8. Acompanhe a barra por vídeo e geral, o ETA e o log. **Cancelar** para
    o trabalho no fim do frame atual.
 
 ## Como usar (linha de comando)
@@ -122,12 +129,16 @@ MUSE_UPSCALE.exe --input video.mp4 --test-frame
 REM Modo rápido (Lanczos, sem IA)
 MUSE_UPSCALE.exe --input video.mp4 --mode lanczos
 
+REM Proporção 1:1 sem crop (preserva o quadro) ou 16:9 com crop
+MUSE_UPSCALE.exe --input video.mp4 --ratio 1:1
+MUSE_UPSCALE.exe --input video.mp4 --ratio 16:9 --crop
+
 REM Ajustes finos
 MUSE_UPSCALE.exe --input video.mp4 --mode cpu --tile 192 --overlap 32 --threads 2 --keep-frames
 ```
 
 Opções: `--mode auto|cpu|gpu|lanczos|rtxsvr|dlss5svr`, `--sr-height 1080|1440|2160`,
-`--svr-nr-passes N`,
+`--svr-nr-passes N`, `--ratio 9:16|1:1|16:9`, `--crop`,
 `--output`, `--tile`,
 `--batch`, `--overlap`, `--threads`, `--model-dir`, `--keep-frames`, `--test-frame`,
 `--dlss5 [caminho/do/dlss5_video.py]`, `--dlss5-passes N`, `--dlss5-stage pre|post`.

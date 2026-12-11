@@ -49,8 +49,22 @@ MODEL_SHA256 = "09b757accd747d7e423c1d352b3e8f23e77cc5742d04bae958d4eb8082b76fa4
 MODEL_SIZE = 4871181
 
 SCALE = 4
-WORK_W, WORK_H = 540, 960          # tamanho de trabalho (9:16)
-OUT_W, OUT_H = WORK_W * SCALE, WORK_H * SCALE   # 2160x3840 = 4K vertical
+# Proporções de saída. O upscaler é 4x, então o tamanho de trabalho é 1/4.
+# Padrão continua 9:16 (540x960 -> 2160x3840).
+ASPECTS = ("9:16", "1:1", "16:9")
+WORK_SIZES = {"9:16": (540, 960), "1:1": (540, 540), "16:9": (960, 540)}
+OUTPUT_SIZES = {"9:16": (2160, 3840), "1:1": (2160, 2160),
+                "16:9": (3840, 2160)}
+WORK_W, WORK_H = WORK_SIZES["9:16"]
+OUT_W, OUT_H = OUTPUT_SIZES["9:16"]
+
+
+def sizes_for(ratio: str) -> tuple[int, int, int, int]:
+    """(work_w, work_h, out_w, out_h) para uma proporção conhecida."""
+    ratio = ratio if ratio in WORK_SIZES else "9:16"
+    ww, wh = WORK_SIZES[ratio]
+    ow, oh = OUTPUT_SIZES[ratio]
+    return ww, wh, ow, oh
 
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"}
 
@@ -487,18 +501,23 @@ def _even(n: int) -> int:
     return n if n % 2 == 0 else n - 1
 
 
-def build_filter(width: int, height: int, target_w: int, target_h: int) -> str:
-    """Filtro ffmpeg que leva qualquer vídeo a target_w x target_h (9:16).
+def build_filter(width: int, height: int, target_w: int, target_h: int,
+                 crop: bool = False) -> str:
+    """Filtro ffmpeg que leva qualquer vídeo a target_w x target_h.
 
-    1:1 -> corte central 540x960 (de 960x960: crop=540:960:210:0).
-    9:16 -> só redimensiona com Lanczos.
-    Outro aspecto -> corte central para 9:16 e depois redimensiona.
+    crop=False (padrão): escala cabendo inteiro e preenche com barras pretas —
+    preserva o quadro original, sem cortar nada.
+    crop=True: corte central para a proporção alvo (comportamento antigo).
     """
     if width <= 0 or height <= 0:
         raise UpscaleError(f"Dimensões inválidas: {width}x{height}")
     tw, th = target_w, target_h
     aspect = width / height
     target_aspect = tw / th
+
+    if not crop and abs(aspect - target_aspect) >= 0.005:
+        return (f"scale={tw}:{th}:force_original_aspect_ratio=decrease:"
+                f"flags=lanczos,pad={tw}:{th}:(ow-iw)/2:(oh-ih)/2:color=black")
     if abs(aspect - target_aspect) < 0.005:
         if width == tw and height == th:
             return "null"
@@ -508,26 +527,30 @@ def build_filter(width: int, height: int, target_w: int, target_h: int) -> str:
         cw = _even(int(round(height * target_aspect)))
         ch = height
         x = _even((width - cw) // 2)
-        crop = f"crop={cw}:{ch}:{x}:0"
+        crop_filter = f"crop={cw}:{ch}:{x}:0"
     else:
         # Vídeo mais alto: corta em cima/embaixo.
         cw = width
         ch = _even(int(round(width / target_aspect)))
         y = _even((height - ch) // 2)
-        crop = f"crop={cw}:{ch}:0:{y}"
+        crop_filter = f"crop={cw}:{ch}:0:{y}"
     if cw == tw and ch == th:
-        return crop
-    return f"{crop},scale={tw}:{th}:flags=lanczos"
+        return crop_filter
+    return f"{crop_filter},scale={tw}:{th}:flags=lanczos"
 
 
-def work_filter(width: int, height: int) -> str:
-    """Filtro até o tamanho de trabalho 540x960 (antes do Real-ESRGAN)."""
-    return build_filter(width, height, WORK_W, WORK_H)
+def work_filter(width: int, height: int, ratio: str = "9:16",
+                crop: bool = False) -> str:
+    """Filtro até o tamanho de trabalho (1/4 da saída) antes da IA."""
+    ww, wh, _ow, _oh = sizes_for(ratio)
+    return build_filter(width, height, ww, wh, crop=crop)
 
 
-def fast_filter(width: int, height: int) -> str:
-    """Filtro direto até 2160x3840 (modo Rápido Lanczos, sem IA)."""
-    return build_filter(width, height, OUT_W, OUT_H)
+def fast_filter(width: int, height: int, ratio: str = "9:16",
+                crop: bool = False) -> str:
+    """Filtro direto até a resolução final (modo Rápido Lanczos)."""
+    _ww, _wh, ow, oh = sizes_for(ratio)
+    return build_filter(width, height, ow, oh, crop=crop)
 
 
 # ------------------------------------------------------------------- modelo
@@ -802,10 +825,11 @@ class _RawWriter:
     """Recebe quadros 4K em RGB e codifica com NVENC (ou libx264)."""
 
     def __init__(self, ffmpeg: str, fps: float, src_video: Path,
-                 has_audio: bool, output: Path):
+                 has_audio: bool, output: Path,
+                 out_w: int = OUT_W, out_h: int = OUT_H):
         cmd = [ffmpeg, "-y", "-v", "error",
                "-f", "rawvideo", "-pix_fmt", "rgb24",
-               "-s", f"{OUT_W}x{OUT_H}", "-framerate", f"{fps:.6f}",
+               "-s", f"{out_w}x{out_h}", "-framerate", f"{fps:.6f}",
                "-i", "pipe:0"]
         if has_audio:
             cmd += ["-i", str(src_video), "-map", "0:v:0", "-map", "1:a:0",
@@ -841,7 +865,9 @@ def upscale_video(input_path: str | Path, output_path: str | Path,
                   dlss5: dict | None = None,
                   batch: int = DEFAULT_BATCH,
                   sr_height: int = 2160,
-                  svr_nr_passes: int = 0) -> dict:
+                  svr_nr_passes: int = 0,
+                  ratio: str = "9:16",
+                  crop: bool = False) -> dict:
     """Upscale completo com Real-ESRGAN. Retorna um resumo do resultado.
 
     progress_cb(evento: str, dados: dict) — eventos: "stage", "frame",
@@ -851,7 +877,8 @@ def upscale_video(input_path: str | Path, output_path: str | Path,
         raise UpscaleError(f"Modo inválido: {mode}")
     if mode == "lanczos":
         return fast_video(input_path, output_path, cancel=cancel,
-                          progress_cb=progress_cb, log=log)
+                          progress_cb=progress_cb, log=log,
+                          ratio=ratio, crop=crop)
     if mode in ("rtxsvr", "dlss5svr"):
         exe = find_dlss_convert()
         if not exe:
@@ -863,6 +890,7 @@ def upscale_video(input_path: str | Path, output_path: str | Path,
                             nr_passes=svr_nr_passes,
                             nr_order="after" if mode == "rtxsvr" else "before")
 
+    ww, wh, ow, oh = sizes_for(ratio)
     threads = threads or os.cpu_count() or 4
     input_path, output_path = Path(input_path), Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -884,9 +912,10 @@ def upscale_video(input_path: str | Path, output_path: str | Path,
     log(f"Modelo carregado: {MODEL_NAME} | tile={tile} overlap={overlap} "
         f"threads={threads}")
 
-    filt = work_filter(info["width"], info["height"])
-    log(f"Geometria: {info['width']}x{info['height']} -> 540x960 "
-        f"(filtro: {filt}) -> 2160x3840 (Real-ESRGAN x4)")
+    filt = work_filter(info["width"], info["height"], ratio, crop=crop)
+    log(f"Geometria: {info['width']}x{info['height']} -> {ww}x{wh} "
+        f"({'crop' if crop else 'sem crop / padding'}, filtro: {filt}) "
+        f"-> {ow}x{oh} (Real-ESRGAN x4)")
 
     tmp = Path(tempfile.mkdtemp(prefix="muse_upscale_"))
     frames_dir, out_dir = tmp / "frames", tmp / "frames_out"
@@ -897,7 +926,7 @@ def upscale_video(input_path: str | Path, output_path: str | Path,
         if dlss5 and dlss5.get("stage") == "pre":
             stage = dlss5.get("stage", "pre")
             log(f"Preparando vídeo de trabalho para DLSS5 ({stage})...")
-            pre_video = tmp / "pre_540x960.mp4"
+            pre_video = tmp / f"pre_{ww}x{wh}.mp4"
             cmd = [ffmpeg, "-y", "-v", "error", "-i", str(input_path),
                    "-vf", filt, "-an", "-c:v", "libx264", "-crf", "18",
                    "-preset", "veryfast", "-pix_fmt", "yuv420p",
@@ -914,13 +943,13 @@ def upscale_video(input_path: str | Path, output_path: str | Path,
             frames_source, frames_filter = enhanced, "null"
 
         n = max(1, int(round(info["duration"] * info["fps"])))
-        log(f"Pipe rawvideo: 540x960 -> 2160x3840 | tile={tile} | "
+        log(f"Pipe rawvideo: {ww}x{wh} -> {ow}x{oh} | tile={tile} | "
             f"lote={batch} | {encoder_args(ffmpeg)[1]}")
         if progress_cb:
             progress_cb("stage", {"msg": "Extraindo e processando frames..."})
-        reader = _RawReader(ffmpeg, frames_source, frames_filter)
+        reader = _RawReader(ffmpeg, frames_source, frames_filter, ww, wh)
         writer = _RawWriter(ffmpeg, info["fps"], input_path,
-                            info["has_audio"], output_path)
+                            info["has_audio"], output_path, ow, oh)
         out_dir.mkdir(parents=True, exist_ok=True)
         t_start = time.time()
         done = 0
@@ -933,7 +962,7 @@ def upscale_video(input_path: str | Path, output_path: str | Path,
                 if cancel is not None and cancel.is_set():
                     raise Cancelled("Cancelado pelo usuário.")
                 arr = (np.frombuffer(raw, dtype=np.uint8)
-                       .reshape(WORK_H, WORK_W, 3).astype(np.float32) / 255.0)
+                       .reshape(wh, ww, 3).astype(np.float32) / 255.0)
                 t0 = time.time()
                 up = upscale_frame(sess, input_name, arr, tile, overlap,
                                    batch=batch)
@@ -971,7 +1000,8 @@ def upscale_video(input_path: str | Path, output_path: str | Path,
             os.replace(enhanced, output_path)
         total = time.time() - t_start
         result = {"input": str(input_path), "output": str(output_path),
-                  "width": OUT_W, "height": OUT_H, "frames": n,
+                  "width": ow, "height": oh, "ratio": ratio,
+                  "crop": crop, "frames": n,
                   "fps": info["fps"], "seconds": total,
                   "avg_per_frame": total / max(1, n),
                   "provider": providers[0],
@@ -993,14 +1023,16 @@ def upscale_video(input_path: str | Path, output_path: str | Path,
 
 def fast_video(input_path: str | Path, output_path: str | Path,
                cancel: threading.Event | None = None,
-               progress_cb=None, log=print) -> dict:
+               progress_cb=None, log=print, ratio: str = "9:16",
+               crop: bool = False) -> dict:
     """Modo Rápido Lanczos: sem IA, só ffmpeg (para prévia)."""
     input_path, output_path = Path(input_path), Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    _ww, _wh, ow, oh = sizes_for(ratio)
     ffmpeg, ffprobe = find_ffmpeg()
     info = probe_video(input_path, ffmpeg, ffprobe)
-    filt = fast_filter(info["width"], info["height"])
-    log(f"Rápido Lanczos: {info['width']}x{info['height']} -> 2160x3840 "
+    filt = fast_filter(info["width"], info["height"], ratio, crop=crop)
+    log(f"Rápido Lanczos: {info['width']}x{info['height']} -> {ow}x{oh} "
         f"(filtro: {filt})")
     if progress_cb:
         progress_cb("stage", {"msg": "Modo Rápido Lanczos (sem IA)..."})
@@ -1015,7 +1047,7 @@ def fast_video(input_path: str | Path, output_path: str | Path,
         raise UpscaleError(f"ffmpeg falhou no modo rápido:\n{r.stderr[-2000:]}")
     total = time.time() - t0
     result = {"input": str(input_path), "output": str(output_path),
-              "width": OUT_W, "height": OUT_H,
+              "width": ow, "height": oh, "ratio": ratio, "crop": crop,
               "fps": info["fps"], "seconds": total,
               "provider": "ffmpeg Lanczos (sem IA)",
               "size_mb": output_path.stat().st_size / 1e6}
@@ -1030,7 +1062,8 @@ def test_frame(input_path: str | Path, mode: str = "auto",
                threads: int | None = None,
                models_dir: str | Path | None = None,
                save_to: str | Path | None = None, log=print,
-               batch: int = DEFAULT_BATCH, sr_height: int = 2160) -> dict:
+               batch: int = DEFAULT_BATCH, sr_height: int = 2160,
+               ratio: str = "9:16", crop: bool = False) -> dict:
     """Processa 1 frame com IA e mede o tempo (para testar a velocidade).
 
     Retorna {"seconds": ..., "output_size": (2160, 3840), ...}.
@@ -1067,6 +1100,7 @@ def test_frame(input_path: str | Path, mode: str = "auto",
                     "est_full_10s_min": per_frame * 240 / 60}
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+    ww, wh, ow, oh = sizes_for(ratio)
     threads = threads or os.cpu_count() or 4
     input_path = Path(input_path)
     ffmpeg, ffprobe = find_ffmpeg()
@@ -1075,9 +1109,9 @@ def test_frame(input_path: str | Path, mode: str = "auto",
     providers = resolve_providers(mode, available)
     model = ensure_model(models_dir, log=log)
     sess, input_name = make_session(model, providers, threads)
-    filt = work_filter(info["width"], info["height"])
+    filt = work_filter(info["width"], info["height"], ratio, crop=crop)
 
-    reader = _RawReader(ffmpeg, input_path, filt)
+    reader = _RawReader(ffmpeg, input_path, filt, ww, wh)
     try:
         raw = reader.read()
         if raw is None:
@@ -1085,11 +1119,11 @@ def test_frame(input_path: str | Path, mode: str = "auto",
     finally:
         reader.close(check=False)
     arr = (np.frombuffer(raw, dtype=np.uint8)
-           .reshape(WORK_H, WORK_W, 3).astype(np.float32) / 255.0)
+           .reshape(wh, ww, 3).astype(np.float32) / 255.0)
     t0 = time.time()
     up = upscale_frame(sess, input_name, arr, tile, overlap, batch=batch)
     dt = time.time() - t0
-    size = (OUT_W, OUT_H)
+    size = (ow, oh)
     if save_to:
         save_to = Path(save_to)
         save_to.parent.mkdir(parents=True, exist_ok=True)
@@ -1100,6 +1134,7 @@ def test_frame(input_path: str | Path, mode: str = "auto",
         f"threads={threads})")
     return {"seconds": dt, "output_size": size, "provider": providers[0],
             "tile": tile, "batch": batch, "threads": threads,
+            "ratio": ratio, "crop": crop,
             "est_full_10s_min": dt * 240 / 60}
 
 

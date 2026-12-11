@@ -42,6 +42,20 @@ Checkbox **“Ativar (módulo 2x DIR)”** na seção 5: downscale 2x → filtro
 neural → upscale 2x com 1–3 passos, antes da IA ou depois do 4K. Usa o runtime
 ComfyUI-DLSS5 (detectado automaticamente).
 
+### Proporção de saída (novo)
+Escolha em **9:16** (2160×3840), **1:1** (2160×2160) ou **16:9**
+(3840×2160). Por padrão **sem crop**: o vídeo original é preservado por
+completo, com barras pretas onde falta imagem. O **crop central** continua
+disponível como opção (`--crop` / checkbox “Cortar para caber”).
+
+```bat
+MUSE_UPSCALE.exe --input video.mp4 --ratio 1:1
+MUSE_UPSCALE.exe --input video.mp4 --ratio 16:9 --crop
+```
+
+Vale para os modos Real-ESRGAN (`auto/cpu/gpu`) e `lanczos`. Os modos
+`rtxsvr`/`dlss5svr` mantêm a proporção do vídeo de origem (limite do VSR).
+
 ### Comparador antes/depois
 Botão **“Comparar antes/depois”**: divisória arrastável (wipe), slider de
 posição, timeline, play/pause em loop e troca dos vídeos.
@@ -52,6 +66,10 @@ As saídas dos modos DLSS5/RTX SVR são convertidas automaticamente para
 Para arquivos antigos: `corrigir_miniaturas.bat` (arraste a pasta para o arquivo).
 
 ## Instalação
+
+**Link direto (download puro do .exe):**
+
+https://github.com/marcosrodriguesdesigner/muse-upscale/releases/download/v1.0.0/MUSE_UPSCALE_Setup_1.0.0.exe
 
 1. Baixe **`MUSE_UPSCALE_Setup_1.0.0.exe`** nesta release.
 2. Duplo clique; escolha “instalar para todos” ou “apenas para mim”.
