@@ -1,0 +1,14 @@
+# MUSE UPSCALE — dependências (sem torch; o modelo roda via ONNX Runtime)
+# Build padrão: NVIDIA (CUDA). Para CPU, use: pip install onnxruntime
+onnxruntime-gpu>=1.20
+numpy>=1.26
+Pillow>=10.0
+
+# GPU (PC com NVIDIA): instale onnxruntime-gpu NO LUGAR de onnxruntime:
+#   pip uninstall -y onnxruntime
+#   pip install onnxruntime-gpu
+# (O build_exe.bat já faz isso quando chamado como: build_exe.bat gpu)
+#
+# GPU (Windows com AMD/Intel, DirectML):
+#   pip install onnxruntime-directml
+# (O app detecta o provedor Dml automaticamente no modo Automático/GPU.)

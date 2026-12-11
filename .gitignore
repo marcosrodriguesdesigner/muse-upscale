@@ -1,0 +1,22 @@
+# MUSE UPSCALE — o modelo .onnx NÃO vai para o git.
+# Ele baixa sozinho na primeira execução (pasta models/).
+*.onnx
+models/*.onnx
+# Pasta do modelo em si pode existir vazia (com .gitkeep).
+!models/.gitkeep
+
+# Ambiente e build
+venv/
+.venv/
+dist/
+build/
+__pycache__/
+*.pyc
+*.pyo
+*.log
+muse_upscale.log
+
+# Arquivos temporários de processamento
+*_frames/
+frames/
+frames_out/

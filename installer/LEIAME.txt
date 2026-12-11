@@ -1,0 +1,92 @@
+﻿MUSE UPSCALE 1.0.0
+====================
+
+Upscale de video para 4K 9:16 (2160x3840) com Real-ESRGAN, em portugues.
+
+Este instalador e AUTOSSUFICIENTE: nao precisa de Python, nem de ffmpeg
+instalado, nem de CUDA Toolkit, nem de internet. Tudo o que o programa
+precisa ja esta nesta pasta.
+
+
+COMO USAR
+---------
+1. Abra o MUSE UPSCALE (atalho na Area de Trabalho ou no menu Iniciar).
+2. Escolha "Escolher video..." (um arquivo) ou "Escolher pasta..."
+   (fila em lote: os videos rodam um depois do outro).
+3. Escolha a pasta de saida (vazio = <pasta do video>\MUSE_UPSCALE_4K).
+4. Modo:
+   - auto      -> GPU se disponivel, senao CPU (recomendado)
+   - cpu       -> somente CPU
+   - gpu       -> somente GPU (erro claro se nao houver GPU NVIDIA)
+   - lanczos   -> rapido, sem IA (previa)
+   - rtxsvr    -> RTX SVR/VSR da NVIDIA: DLSS5 neural DEPOIS do SVR
+   - dlss5svr  -> DLSS5 neural ANTES do SVR
+   Os modos rtxsvr/dlss5svr exigem o DLSS 5 Video Player instalado.
+   Tutorial completo: COMO_OBTER_DLSS5.md (instalado junto deste arquivo).
+5. Otimizacoes GPU ativas: tile 512 + lote 4 + pipe rawvideo + NVENC.
+   Em "Altura RTX SVR" escolha 1080/1440/2160 (padrao 2160): saida 9:16
+   ate 2160p, diferente dos 4K dos outros modos.
+6. Use "Testar 1 frame" para medir a velocidade antes de processar tudo.
+7. Clique em "Iniciar upscale".
+
+Saida: <nome original>_4K.mp4
+
+
+REQUISITOS
+----------
+- Windows 10/11 64 bits.
+- Modo GPU: GPU NVIDIA (driver r580+ recomendado) + VRAM livre.
+  Em GPU, um clipe de 10 s leva ~3-4 min numa RTX 3070 Ti.
+- Modo CPU: qualquer PC, mas e MUITO lento (horas para 10 s de video).
+  Use tile 256 e threads = numero de nucleos.
+
+
+MODELOS
+-------
+O modelo Real-ESRGAN (realesr-general-x4v3.onnx, ~5 MB) ja vem instalado
+em models\. Nao precisa de internet nem de download na primeira execucao.
+
+
+LINHA DE COMANDO
+----------------
+MUSE_UPSCALE.exe --input video.mp4 --mode auto
+MUSE_UPSCALE.exe --input C:\videos --mode cpu --output C:\saida_4K
+MUSE_UPSCALE.exe --input video.mp4 --test-frame
+MUSE_UPSCALE.exe --input video.mp4 --mode lanczos
+MUSE_UPSCALE.exe --input video.mp4 --mode rtxsvr --svr-nr-passes 1
+MUSE_UPSCALE.exe --input video.mp4 --mode dlss5svr --svr-nr-passes 1
+
+Opcoes uteis: --tile 512 --batch 4 --sr-height 2160 --dlss5-passes 2
+O progresso tambem e gravado em muse_upscale.log na pasta de saida.
+
+
+MINIATURAS DE VIDEO
+-------------------
+Os modos DLSS5/RTX SVR gravam HEVC, que o Windows nao mostra como miniatura
+sem a extensao paga da Microsoft. O programa converte a saida para H.264
+automaticamente. Para corrigir videos HEVC que voce ja tem, use
+corrigir_miniaturas.bat: arraste a pasta com os videos para o arquivo.
+
+
+O QUE ESTA INSTALADO AQUI
+-------------------------
+MUSE_UPSCALE.exe      programa (interface grafica + linha de comando)
+_internal\            Python 3.14 + ONNX Runtime (GPU) empacotados
+ffmpeg.exe / ffprobe.exe   ferramentas de video (ja inclusas)
+models\               modelo Real-ESRGAN em ONNX
+*.dll                 runtimes CUDA 12/13 e cuDNN 9 (para o modo GPU)
+
+O CUDA Toolkit NAO e necessario: basta ter o driver NVIDIA instalado.
+
+
+DESINSTALAR
+-----------
+Painel de Controle > Programas > MUSE UPSCALE > Desinstalar.
+(Os videos gerados NAO sao apagados.)
+
+
+LICENCA DO MODELO
+-----------------
+Real-ESRGAN, de Xintao Wang e colaboradores - licenca BSD-3-Clause.
+https://github.com/xinntao/Real-ESRGAN
+Exportacao ONNX: https://huggingface.co/Heliosoph/realesrgan-onnx
