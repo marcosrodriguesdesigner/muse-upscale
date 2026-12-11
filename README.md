@@ -1,5 +1,8 @@
 # MUSE UPSCALE
 
+**Repositório:** https://github.com/marcosrodriguesdesigner/muse-upscale  
+**Release (instalador):** https://github.com/marcosrodriguesdesigner/muse-upscale/releases/tag/v1.0.0
+
 Upscale de vídeo para **4K 9:16 (2160x3840)** com Real-ESRGAN — com interface
 gráfica em português, fila em lote, modo CPU e modo GPU. A saída é **sempre
 em 4K**.
